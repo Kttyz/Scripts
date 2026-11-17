@@ -15,7 +15,8 @@
 
 	KitzBans.txt holds the ban list, one "id | name" per line. It is read before
 	anything else runs, so a banned id never reaches the list, and Ban/Banned
-	rewrite it on every change. Open and Save use KitzAudios.txt.
+	rewrite it on every change. Open and Save use KitzAudios.txt. The search box
+	filters the list by name or id, and the corner grip resizes the window.
 
 	_g.KitzAlogger.rescan() and _g.KitzAlogger.destroy() are the public handles.
 	Loaded from Kbar, _g.Kbar.notify carries the toasts.
@@ -24,6 +25,10 @@
 local CONFIG = {
 	windowWidth = 660,
 	windowHeight = 372,
+	minWindowWidth = 640,
+	minWindowHeight = 300,
+	maxWindowWidth = 1000,
+	maxWindowHeight = 700,
 	titleHeight = 28,
 	toolbarHeight = 26,
 	rightWidth = 200,
@@ -249,6 +254,7 @@ local state = {
 	autoScan = false,
 	rendered = 0,
 	needRebuild = false,
+	filter = "",
 }
 
 local connections = {}
@@ -329,6 +335,17 @@ local title = make("Frame", {
 	BackgroundColor3 = CONFIG.colour.backgroundTop,
 	BorderSizePixel = 0,
 }, window)
+-- the title carries the window's own radius so its top corners follow the
+-- window's, and a patch squares its bottom edge back out
+corner(title, CONFIG.cornerRadius + 3)
+make("Frame", {
+	Name = "TitlePatch",
+	AnchorPoint = Vector2.new(0, 1),
+	Position = UDim2.new(0, 0, 1, 0),
+	Size = UDim2.new(1, 0, 0, CONFIG.cornerRadius + 3),
+	BackgroundColor3 = CONFIG.colour.backgroundTop,
+	BorderSizePixel = 0,
+}, title)
 
 label(title, {
 	Name = "Name",
@@ -448,6 +465,40 @@ banButton.Position = UDim2.new(1, -4, 0, 3)
 local bannedButton = toolButton(toolbar, "Banned", "Banned", 58)
 bannedButton.AnchorPoint = Vector2.new(1, 0)
 bannedButton.Position = UDim2.new(1, -76, 0, 3)
+
+-- the search fills the gap between the left tools and the right ones, and it
+-- stretches with the window: it filters the list by name or id as you type
+local searchBox = make("TextBox", {
+	Name = "Search",
+	Position = UDim2.new(0, 200, 0, 3),
+	Size = UDim2.new(1, -340, 0, 20),
+	PlaceholderText = "Search",
+	PlaceholderColor3 = CONFIG.colour.dimmer,
+	Text = "",
+	ClearTextOnFocus = false,
+	Font = CONFIG.font,
+	TextSize = CONFIG.sizes.small,
+	TextColor3 = CONFIG.colour.text,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	BackgroundColor3 = CONFIG.colour.rowFill,
+	BackgroundTransparency = 0.95,
+	BorderSizePixel = 0,
+	ClipsDescendants = true,
+}, toolbar)
+corner(searchBox, 5)
+local searchStroke = stroke(searchBox, CONFIG.colour.rowFill, 1.5, 0.82)
+make("UIPadding", {
+	PaddingLeft = UDim.new(0, 5),
+	PaddingRight = UDim.new(0, 5),
+}, searchBox)
+track(searchBox.MouseEnter:Connect(function()
+	tween(searchBox, motionInfo(0.1), { BackgroundTransparency = 0.89 })
+	tween(searchStroke, motionInfo(0.1), { Transparency = 0.64 })
+end))
+track(searchBox.MouseLeave:Connect(function()
+	tween(searchBox, motionInfo(0.1), { BackgroundTransparency = 0.95 })
+	tween(searchStroke, motionInfo(0.1), { Transparency = 0.82 })
+end))
 
 local listFrame = make("Frame", {
 	Name = "Body",
@@ -654,6 +705,32 @@ end
 -- rendering: append new rows, rebuild only when something was removed
 ----------------------------------------------------------------------
 
+-- the ids the list shows: all of them, or the ones matching the search box
+local function entryMatches(entry)
+	if state.filter == "" then
+		return true
+	end
+	local query = string.lower(state.filter)
+	if string.find(string.lower(entry.name), query, 1, true) then
+		return true
+	end
+	return string.find(tostring(entry.id), query, 1, true) ~= nil
+end
+
+local function visibleOrder()
+	if state.filter == "" then
+		return state.order
+	end
+	local out = {}
+	for _, id in ipairs(state.order) do
+		local entry = state.entries[id]
+		if entry and entryMatches(entry) then
+			table.insert(out, id)
+		end
+	end
+	return out
+end
+
 local moreLabel = nil
 local refreshMoreLabel
 
@@ -669,7 +746,7 @@ local function clearRows()
 end
 
 refreshMoreLabel = function()
-	local total = #state.order
+	local total = #visibleOrder()
 	local shown = math.min(total, CONFIG.maxRows)
 	if total > shown then
 		if not moreLabel or not moreLabel.Parent then
@@ -692,11 +769,12 @@ refreshMoreLabel = function()
 end
 
 local function appendRows()
-	local total = #state.order
+	local order = visibleOrder()
+	local total = #order
 	local cap = math.min(total, CONFIG.maxRows)
 	while state.rendered < cap do
 		state.rendered += 1
-		local entry = state.entries[state.order[state.rendered]]
+		local entry = state.entries[order[state.rendered]]
 		if entry then
 			rowFor(entry, state.rendered)
 			if state.selected == entry.id and rowWidgets[entry.id] then
@@ -706,6 +784,11 @@ local function appendRows()
 	end
 	if refreshMoreLabel then
 		refreshMoreLabel()
+	end
+	if state.filter ~= "" then
+		emptyLabel.Text = ("No matches for \"%s\"."):format(state.filter)
+	else
+		emptyLabel.Text = "No sounds yet.  Press Game to scan."
 	end
 	emptyLabel.Visible = state.rendered == 0
 end
@@ -742,6 +825,9 @@ local function updateStats()
 
 	statusLabel.Text = ("FOUND %d · NAMED %d · QUEUE %d · %s")
 		:format(#state.order, state.resolvedCount, #state.pending, state.scope)
+	if state.filter ~= "" then
+		statusLabel.Text = statusLabel.Text .. (" · MATCH %d"):format(#visibleOrder())
+	end
 end
 
 ----------------------------------------------------------------------
@@ -875,6 +961,10 @@ task.spawn(function()
 					if widget and widget.nameLabel and widget.nameLabel.Parent then
 						widget.nameLabel.Text = info.Name
 					end
+					-- a resolved name can move an entry in or out of the search filter
+					if state.filter ~= "" and entryMatches(entry) ~= (widget ~= nil) then
+						queueRender(true)
+					end
 				end
 			end
 			updateStats()
@@ -952,6 +1042,7 @@ local function stopPlaying()
 		end)
 	end
 	playing = nil
+	playToolButton.Text = "Play"
 end
 
 local function selectedEntry()
@@ -975,8 +1066,15 @@ local function playSelected()
 		sound.Parent = SoundService
 		sound:Play()
 		playing = sound
+		-- a sound that runs out on its own flips the button back to Play
+		sound.Ended:Connect(function()
+			if playing == sound then
+				stopPlaying()
+			end
+		end)
 	end)
 	if ok then
+		playToolButton.Text = "Stop"
 		notify("Audio Logger", "Playing " .. trim(entry.name, 28))
 	else
 		notify("Audio Logger", "That sound will not load")
@@ -1286,7 +1384,18 @@ for _, name in ipairs(scopeOrder) do
 	end))
 end
 
-track(playToolButton.Activated:Connect(playSelected))
+track(playToolButton.Activated:Connect(function()
+	if playing then
+		stopPlaying()
+	else
+		playSelected()
+	end
+end))
+track(searchBox:GetPropertyChangedSignal("Text"):Connect(function()
+	state.filter = searchBox.Text
+	queueRender(true)
+	updateStats()
+end))
 track(copyToolButton.Activated:Connect(copySelected))
 track(openButton.Activated:Connect(openSaved))
 track(saveButton.Activated:Connect(saveAll))
@@ -1342,12 +1451,32 @@ do
 	end))
 end
 
+-- the window's live size: the resize grip changes it, minimise keeps it
+local currentWidth = CONFIG.windowWidth
+local currentHeight = CONFIG.windowHeight
+
+local resizeGrip = make("TextButton", {
+	Name = "Resize",
+	AnchorPoint = Vector2.new(1, 1),
+	Position = UDim2.new(1, -6, 1, -6),
+	Size = UDim2.fromOffset(16, 16),
+	Text = "",
+	AutoButtonColor = false,
+	BackgroundColor3 = CONFIG.colour.rowFill,
+	BackgroundTransparency = 0.93,
+	BorderSizePixel = 0,
+	ZIndex = 10,
+}, window)
+corner(resizeGrip, 4)
+stroke(resizeGrip, CONFIG.colour.rowFill, 1.5, 0.86)
+
 local minimised = false
 track(minimiseButton.Activated:Connect(function()
 	minimised = not minimised
 	body.Visible = not minimised
+	resizeGrip.Visible = not minimised
 	tween(window, motionInfo(0.18), {
-		Size = UDim2.fromOffset(CONFIG.windowWidth, minimised and CONFIG.titleHeight or CONFIG.windowHeight),
+		Size = UDim2.fromOffset(currentWidth, minimised and CONFIG.titleHeight or currentHeight),
 	})
 	minimiseButton.Text = minimised and "+" or "_"
 end))
@@ -1375,6 +1504,64 @@ track(closeButton.MouseLeave:Connect(function()
 		Transparency = 0.86,
 	})
 end))
+
+-- drag the grip in the bottom-right corner to resize the window
+track(resizeGrip.MouseEnter:Connect(function()
+	tween(resizeGrip, motionInfo(0.1), { BackgroundTransparency = 0.87 })
+end))
+track(resizeGrip.MouseLeave:Connect(function()
+	tween(resizeGrip, motionInfo(0.1), { BackgroundTransparency = 0.93 })
+end))
+
+do
+	local resizing = false
+	local resizeStart = nil
+	local startSize = nil
+
+	track(resizeGrip.InputBegan:Connect(function(input)
+		if minimised then
+			return
+		end
+		if input.UserInputType == Enum.UserInputType.MouseButton1
+			or input.UserInputType == Enum.UserInputType.Touch
+		then
+			resizing = true
+			resizeStart = input.Position
+			startSize = window.Size
+		end
+	end))
+	track(UserInputService.InputChanged:Connect(function(input)
+		if not resizing then
+			return
+		end
+		if input.UserInputType ~= Enum.UserInputType.MouseMovement
+			and input.UserInputType ~= Enum.UserInputType.Touch
+		then
+			return
+		end
+		local delta = input.Position - resizeStart
+		local width = math.clamp(
+			startSize.X.Offset + delta.X,
+			CONFIG.minWindowWidth,
+			CONFIG.maxWindowWidth
+		)
+		local height = math.clamp(
+			startSize.Y.Offset + delta.Y,
+			CONFIG.minWindowHeight,
+			CONFIG.maxWindowHeight
+		)
+		currentWidth = width
+		currentHeight = height
+		window.Size = UDim2.fromOffset(width, height)
+	end))
+	track(UserInputService.InputEnded:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1
+			or input.UserInputType == Enum.UserInputType.Touch
+		then
+			resizing = false
+		end
+	end))
+end
 
 ----------------------------------------------------------------------
 -- public handle
