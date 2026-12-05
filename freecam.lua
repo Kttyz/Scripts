@@ -5,14 +5,62 @@ local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
+local HttpService = game:GetService("HttpService")
 
 local LocalPlayer = Players.LocalPlayer
 local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
+
+local SAVE_DIR = "Kitz/Freecam"
+local SAVE_FILE = SAVE_DIR .. "/Freecam_Save.json"
 
 local TOGGLE_KEY = Enum.KeyCode.F6
 local NORMAL_SPEED = 32
 local FAST_SPEED = 90
 local LOOK_SENSITIVITY = 0.0025
+
+local function ensureSaveDir()
+	if makefolder then
+		pcall(makefolder, "Kitz")
+		pcall(makefolder, SAVE_DIR)
+	end
+end
+
+local function saveSettings()
+	if not writefile then return end
+	ensureSaveDir()
+	local data = {
+		toggleKey = TOGGLE_KEY.Name,
+		normalSpeed = NORMAL_SPEED,
+		fastSpeed = FAST_SPEED,
+	}
+	pcall(function()
+		writefile(SAVE_FILE, HttpService:JSONEncode(data))
+	end)
+end
+
+local function loadSettings()
+	if not (isfile and readfile) then return end
+	local okExists, exists = pcall(isfile, SAVE_FILE)
+	if not okExists or not exists then return end
+	local okRead, raw = pcall(readfile, SAVE_FILE)
+	if not okRead or type(raw) ~= "string" then return end
+	local okDecode, data = pcall(function()
+		return HttpService:JSONDecode(raw)
+	end)
+	if not okDecode or type(data) ~= "table" then return end
+
+	if type(data.toggleKey) == "string" and Enum.KeyCode[data.toggleKey] then
+		TOGGLE_KEY = Enum.KeyCode[data.toggleKey]
+	end
+	if type(data.normalSpeed) == "number" and data.normalSpeed > 0 then
+		NORMAL_SPEED = data.normalSpeed
+	end
+	if type(data.fastSpeed) == "number" and data.fastSpeed > 0 then
+		FAST_SPEED = data.fastSpeed
+	end
+end
+
+loadSettings()
 
 if _G.FreecamCleanup then
 	pcall(_G.FreecamCleanup)
@@ -233,7 +281,7 @@ local keybindBtn = Instance.new("TextButton")
 keybindBtn.Size = UDim2.new(1, 0, 0, 32)
 keybindBtn.Position = UDim2.fromOffset(0, 100)
 keybindBtn.BackgroundColor3 = Color3.fromRGB(55, 55, 65)
-keybindBtn.Text = "Current: F6"
+keybindBtn.Text = "Current: " .. TOGGLE_KEY.Name
 keybindBtn.TextColor3 = Color3.new(1, 1, 1)
 keybindBtn.TextSize = 13
 keybindBtn.Font = Enum.Font.GothamBold
@@ -292,6 +340,7 @@ connect(speedBox.FocusLost, function()
 	local n = tonumber(speedBox.Text)
 	if n and n > 0 then
 		NORMAL_SPEED = n
+		saveSettings()
 	end
 	speedBox.Text = tostring(NORMAL_SPEED)
 end)
@@ -300,6 +349,7 @@ connect(fastBox.FocusLost, function()
 	local n = tonumber(fastBox.Text)
 	if n and n > 0 then
 		FAST_SPEED = n
+		saveSettings()
 	end
 	fastBox.Text = tostring(FAST_SPEED)
 end)
@@ -341,6 +391,7 @@ connect(UserInputService.InputBegan, function(input, gameProcessed)
 		keybindBtn.Text = "Current: " .. input.KeyCode.Name
 		keybindBtn.BackgroundColor3 = Color3.fromRGB(55, 55, 65)
 		waitingForKey = false
+		saveSettings()
 		return
 	end
 
