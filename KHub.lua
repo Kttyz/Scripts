@@ -22,7 +22,15 @@ local function connect(sig, cb)
 end
 
 -- ==================== SAVE ====================
-local SAVE_FILE = "KHub_Save.json"
+local SAVE_DIR = "Kitz/KHub"
+local SAVE_FILE = SAVE_DIR .. "/KHub_Save.json"
+
+local function ensureSaveDir()
+	if makefolder then
+		pcall(makefolder, "Kitz")
+		pcall(makefolder, SAVE_DIR)
+	end
+end
 local defaultSave = {
 	keybinds = {},
 	toggles = {},
@@ -60,7 +68,10 @@ if saveData.clickSound == "rbxassetid://97972687450528" then
 end
 
 local function writeSave()
-	if writefile then pcall(function() writefile(SAVE_FILE, HttpService:JSONEncode(saveData)) end) end
+	if writefile then
+		ensureSaveDir()
+		pcall(function() writefile(SAVE_FILE, HttpService:JSONEncode(saveData)) end)
+	end
 end
 
 local function rgb(t) return Color3.fromRGB(t[1] or 255, t[2] or 255, t[3] or 255) end
