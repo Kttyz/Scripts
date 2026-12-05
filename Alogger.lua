@@ -40,9 +40,10 @@ local CONFIG = {
 	maxRows = 300,
 	cornerRadius = 7,
 	strokeThickness = 2,
-	filePath = "KitzAudios.txt",
-	banPath = "KitzBans.txt",
-	selectedPath = "KitzSelected.txt",
+	saveDir = "Kitz/Alog",
+	filePath = "Kitz/Alog/KitzAudios.txt",
+	banPath = "Kitz/Alog/KitzBans.txt",
+	selectedPath = "Kitz/Alog/KitzSelected.txt",
 	font = Enum.Font.Code,
 	sizes = { title = 13, body = 12, small = 10, tiny = 9 },
 	colour = {
@@ -119,10 +120,18 @@ local function readFile(path)
 	return nil
 end
 
+local function ensureSaveDir()
+	if typeof(makefolder) == "function" then
+		pcall(makefolder, "Kitz")
+		pcall(makefolder, CONFIG.saveDir)
+	end
+end
+
 local function writeFile(path, body)
 	if not canWrite then
 		return false
 	end
+	ensureSaveDir()
 	local ok = pcall(writefile, path, body)
 	return ok
 end
