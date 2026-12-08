@@ -9,18 +9,24 @@ local LocalPlayer = Players.LocalPlayer
 local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
 -- ==================== CONFIG ====================
 local DEVELOPER_USERNAMES = {
-	"yotsukemo", -- WhatNoiAmARealPerson
+
 }
 local ADMIN_USERNAMES = {
-	"unicornisforalljk", -- Jerry
-	"sickgf6", -- bec
+
 }
 local MOD_USERNAMES = {
+	"desiringly", -- 911
+}
+local NOTABLE_USERNAMES = {
+	-- maybe dev lost track
+	"yotsukemo", -- WhatNoiAmARealPerson
+	-- i lost track again admins
+	"unicornisforalljk", -- Jerry
+	"sickgf6", -- bec
+    -- i lost track again, mods
 	"pinkzoey7", -- seagull
 	"dollrxst", -- tea
 	"iuvmizzy", -- mizzy
-}
-local NOTABLE_USERNAMES = {
 	-- former admins i think?
 	"zog", -- zog
 	"MerciElan", -- Knot
