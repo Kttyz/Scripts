@@ -12,7 +12,7 @@ local DEVELOPER_USERNAMES = {
 
 }
 local ADMIN_USERNAMES = {
-
+	"smallestbni", -- ari
 }
 local MOD_USERNAMES = {
 	"desiringly", -- 911
